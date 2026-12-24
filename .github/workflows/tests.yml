@@ -12,3 +12,11 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: pytest -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t arabic-doc-qa .
+      # every module the app needs must be inside the image
+      - run: docker run --rm arabic-doc-qa python -c "import agent, articles, convert, llm, ocr, tax, vectorstore"

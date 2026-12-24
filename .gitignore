@@ -1,5 +1,8 @@
 venv/
 chroma_db/
+faiss_db/
+law_index/
+evals/results/
 uploads/
 __pycache__/
 *.pyc

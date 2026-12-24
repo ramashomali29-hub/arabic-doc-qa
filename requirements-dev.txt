@@ -2,3 +2,8 @@ fastapi
 python-multipart
 httpx
 pytest
+langgraph
+langchain-core
+faiss-cpu
+pypdf
+pypdfium2

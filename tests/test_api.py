@@ -27,7 +27,7 @@ def test_ask_returns_answer_and_sources():
     body = r.json()
     assert body["answer"] == "test answer"
     assert body["grounded"] is True
-    assert body["citations"][0] == {"file": "doc.pdf", "page": 1, "score": 0.81, "ocr": False}
+    assert body["citations"][0] == {"file": "doc.pdf", "page": 1, "article": None, "score": 0.81, "ocr": False}
     assert body["sources"] == ["doc.pdf - page 1"]
 
 
@@ -66,3 +66,27 @@ def test_upload_blocks_path_traversal():
     r = client.post("/upload", files=files)
     assert r.status_code == 200
     assert r.json()["file"] == "evil.pdf"
+
+def test_agent_endpoint(monkeypatch):
+    monkeypatch.setattr(main, "ask_agent", lambda q: {
+        "answer": "35% [1]", "grounded": True,
+        "citations": [{"number": 1, "kind": "passage", "file": "law.pdf", "page": 12}],
+        "steps": [{"tool": "search_law", "args": {"query": "x"}}]})
+    r = client.post("/agent/ask", json={"question": "ما نسبة الضريبة على البنوك؟"})
+    assert r.status_code == 200
+    assert r.json()["steps"][0]["tool"] == "search_law"
+
+
+def test_home_page_is_served_with_a_strict_policy():
+    r = client.get("/")
+    assert r.status_code == 200 and "/static/app.js" in r.text
+    assert "default-src 'self'" in r.headers["content-security-policy"]
+    assert client.get("/static/app.js").status_code == 200
+
+
+def test_agent_errors_do_not_leak_details(monkeypatch):
+    def fail(q):
+        raise RuntimeError("secret-key-123")
+    monkeypatch.setattr(main, "ask_agent", fail)
+    r = client.post("/agent/ask", json={"question": "x"})
+    assert r.status_code == 503 and "secret" not in r.text

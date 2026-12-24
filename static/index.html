@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>اسأل قانون ضريبة الدخل</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="ask">
+    <header>
+      <h1>اسأل قانون ضريبة الدخل</h1>
+      <p>القانون الأردني رقم 34 لسنة 2014 وتعديلاته. كل جواب معه النص الذي استند إليه.</p>
+    </header>
+
+    <div id="log" class="log" aria-live="polite">
+      <section id="start" class="start">
+        <h2>أمثلة</h2>
+        <button type="button">كم الضريبة على أعزب دخله 20000 دينار بالسنة؟ وما نسبة الضريبة على البنوك؟</button>
+        <button type="button">متزوج وأعيل أولادي ودخلي 30000 دينار بالسنة، كم ضريبة الدخل؟</button>
+        <button type="button">ماذا تقول المادة 9؟</button>
+        <button type="button">ما نسبة الضريبة على شركات الاتصالات الأساسية؟</button>
+      </section>
+    </div>
+
+    <form id="form">
+      <label for="question">سؤالك</label>
+      <textarea id="question" rows="2" maxlength="500" required placeholder="اكتب سؤالك عن ضريبة الدخل"></textarea>
+      <button id="send" type="submit">اسأل</button>
+      <p class="note">أداة للبحث في القانون، وليست استشارة ضريبية.</p>
+    </form>
+  </main>
+
+  <aside id="source" class="source" aria-label="النص الذي استند إليه الجواب">
+    <button id="close" class="close" type="button">إغلاق</button>
+    <div id="page" class="page" tabindex="-1">
+      <p class="empty">يظهر هنا نص المادة أو تفصيل الحساب. اضغط على رقم المصدر داخل الجواب لفتحه.</p>
+    </div>
+  </aside>
+  <script src="/static/app.js"></script>
+</body>
+</html>
