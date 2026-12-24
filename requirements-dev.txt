@@ -3,6 +3,7 @@ python-multipart
 httpx
 pytest
 langgraph
+mcp>=2,<3
 langchain-core
 faiss-cpu
 pypdf

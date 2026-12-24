@@ -41,6 +41,7 @@ Open `http://127.0.0.1:8000` and ask.
 
 ## Features
 
+- **MCP server**, so Claude Desktop and other MCP clients can use the law search, articles and calculator
 - **Web interface** in Arabic: the answer on one side, the law article it came from on the other, with the cited line highlighted
 - **Tool-calling agent** (LangGraph) with four tools: search the law, get an article by number, calculate income tax, refuse
 - **Multi-step retrieval:** complex questions are split, and weak searches are repeated in other words
@@ -96,6 +97,35 @@ question → agent → tools → agent → ... → check → answer + citations
 
 **Limits:** the agent stops after `AGENT_MAX_STEPS` model turns. The tax result is an estimate for resident individuals (2020 onward); it does not include social security or other deductions, and it is not tax advice.
 
+## MCP Server
+
+`mcp_server.py` offers the law to any [Model Context Protocol](https://modelcontextprotocol.io) client, such as Claude Desktop, so an assistant can use it without this project's own interface.
+
+| Tool | What it returns |
+|---|---|
+| `search_law` | Whole articles that match a question, with article and page |
+| `get_article` | One article by its number |
+| `calculate_income_tax` | Exemptions, tax per bracket and the total |
+
+The client's own model writes the answer, so the server needs no LLM key. All tools are read-only.
+
+**Connect Claude Desktop:** index the law first (see Quick Start), then open Settings → Developer → Edit Config, add the server with full paths, and restart the app:
+
+```json
+{
+  "mcpServers": {
+    "jordan-tax-law": {
+      "command": "C:\\path\\to\\arabic-doc-qa\\venv\\Scripts\\python.exe",
+      "args": ["C:\\path\\to\\arabic-doc-qa\\mcp_server.py"]
+    }
+  }
+}
+```
+
+The sister project [jo-einvoice](https://github.com/ramashomali29-hub/jo-einvoice) has its own MCP server that checks invoices. A client can use both at the same time.
+
+**Difference from the agent:** the grounding check in `agent.py` does not run here, because the client writes the answer. The server's instructions ask the client to cite the article and page, but cannot enforce it.
+
 ## How the Simple Pipeline Works (`/ask`)
 
 The original pipeline is kept as a baseline to compare the agent with.
@@ -116,6 +146,7 @@ Question → embed → retrieve top 4 chunks → relevance filter → LLM → an
 arabic-doc-qa/
 ├── main.py                  # FastAPI app: endpoints and input validation
 ├── agent.py                 # The agent: tools, multi-step loop, grounding check
+├── mcp_server.py            # MCP server for Claude Desktop and other clients
 ├── llm.py                   # Chooses the model: Ollama, Gemini, OpenAI or Claude
 ├── vectorstore.py           # ChromaDB and FAISS behind one interface
 ├── articles.py              # Splits the law into articles
@@ -274,6 +305,7 @@ The AI layer is replaced with a lightweight mock during tests, so the full suite
 | `test_upload_rejects_large_file` | Files over 10 MB are rejected |
 | `test_upload_blocks_path_traversal` | Filenames like `../../evil.pdf` cannot write outside the upload folder |
 | `test_agent.py` | Tool use, multi-step answers, citations, invented numbers, refusals and the step limit, with a scripted model |
+| `test_mcp.py` | The MCP tools, called through a real MCP client |
 | `test_tools.py` | Tax amounts (including PwC's published example), article splitting, FAISS storage and model settings |
 | `test_agent_errors_do_not_leak_details` | Provider errors return a generic 503 |
 | `test_page_needs_ocr_*` | Empty pages and broken Arabic (presentation forms) are sent to OCR; clean pages are not |
