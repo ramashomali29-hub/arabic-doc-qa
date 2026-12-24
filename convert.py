@@ -1,3 +1,5 @@
+import os
+
 import pdfplumber
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -7,9 +9,16 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 import pytesseract
 from pdf2image import convert_from_path
 
-# --- paths to the installed programs (change if you installed them elsewhere) ---
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-POPPLER_PATH = r"C:\Users\Rama\OneDrive\Desktop\Poppler\Release-26.09.0-0\poppler-26.09.0\Library\bin"
+# On Windows the programs are not on PATH; override these in .env if installed elsewhere.
+# On Linux and in Docker they are found on PATH.
+if os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = os.getenv(
+        "TESSERACT_CMD", r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+    POPPLER_PATH = os.getenv(
+        "POPPLER_PATH",
+        r"C:\Users\Rama\OneDrive\Desktop\Poppler\Release-26.09.0-0\poppler-26.09.0\Library\bin")
+else:
+    POPPLER_PATH = None
 
 
 def _is_arabic(text):

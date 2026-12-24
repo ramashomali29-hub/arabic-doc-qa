@@ -13,9 +13,13 @@ services:
       - ollama
     volumes:
       - chroma_data:/app/chroma_db
+      - faiss_data:/app/faiss_db
+      - law_index:/app/law_index
       - hf_cache:/home/appuser/.cache/huggingface
 
 volumes:
   ollama_data:
   chroma_data:
+  faiss_data:
+  law_index:
   hf_cache:
