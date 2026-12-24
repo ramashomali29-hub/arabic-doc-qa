@@ -149,6 +149,8 @@ arabic-doc-qa/
 ├── mcp_server.py            # MCP server for Claude Desktop and other clients
 ├── llm.py                   # Chooses the model: Ollama, Gemini, OpenAI or Claude
 ├── vectorstore.py           # ChromaDB and FAISS behind one interface
+├── chunking.py              # Chunks and merged rankings, shared by the app and fine-tuning
+├── finetune/                # Fine-tuning of the search model (PyTorch) and its test set
 ├── articles.py              # Splits the law into articles
 ├── tax.py                   # Income tax calculator
 ├── pdftext.py               # Clean text from Arabic PDFs
@@ -286,6 +288,58 @@ Results on 24 December 2026 with `gemini-3.5-flash-lite` and ChromaDB, one run e
 
 The 25 questions cover law content, articles by number, calculations, multi-step questions, out-of-scope questions and prompt injection. An answer counts as correct only if it is grounded and contains every expected number, or if an out-of-scope question is refused. Results are saved in `evals/results/`. `--min-correct 80` makes the script fail below 80%, for use in CI.
 
+## Fine-Tuning the Search Model
+
+`finetune/` trains the embedding model on Jordan's tax law with **PyTorch**, and measures whether search really improves.
+
+```bash
+python finetune/make_questions.py    # 1. an LLM writes training questions for each passage
+python finetune/train.py             # 2. contrastive fine-tuning (CPU or GPU)
+python finetune/evaluate.py          # 3. original model against fine-tuned model
+```
+
+**How it learns.** Each training pair is a question and the passage that answers it. In every batch the model is pushed to place a question closer to its own passage than to all others, including a hard one that shares many words but belongs to another article (InfoNCE loss, [`finetune/train.py`](finetune/train.py)). The training loop is plain PyTorch: AdamW with warm-up, gradient clipping, a frozen word table, and the best epoch chosen on validation questions.
+
+**Keeping the test fair**
+
+- The 114 test questions were written before the training questions, with an AI assistant's help, and are never used for training or for choosing the best epoch. Training questions that resemble one of them are removed.
+- 20 articles are left out of training completely. Results are reported separately for them, because a model can look good simply by memorising the articles it was trained on.
+- The original model reads only 128 tokens, less than most passages. It is therefore also measured at 256 tokens, so a gain from reading more text is not credited to training.
+- Results are given for search by meaning alone and for the hybrid search that the agent uses.
+
+**Results** on 25 December 2026: 688 training questions written by `gemini-3.5-flash-lite`, 4 epochs, about 40 minutes on a laptop CPU. The score on validation questions (MRR: 1.0 means the right article is always first) rose from 0.370 to 0.861. On the 114 separate test questions:
+
+*Right article among the first four, which is what the agent reads*
+
+| Test questions | Search | Original | Original, 256 tokens | Fine-tuned |
+|---|---|---|---|---|
+| All (114) | meaning only | 65.8% | 49.1% | **85.1%** |
+| All (114) | hybrid | 75.4% | 69.3% | **86.0%** |
+| Articles in training (59) | meaning only | 61.0% | 49.2% | **98.3%** |
+| Articles in training (59) | hybrid | 71.2% | 69.5% | **91.5%** |
+| Articles never in training (55) | meaning only | 70.9% | 49.1% | 70.9% |
+| Articles never in training (55) | hybrid | 80.0% | 69.1% | 80.0% |
+
+*Right article first, search by meaning only*
+
+| Test questions | Original | Fine-tuned |
+|---|---|---|
+| All (114) | 42.1% | **57.9%** |
+| Articles in training (59) | 32.2% | **71.2%** |
+| Articles never in training (55) | **52.7%** | 43.6% |
+
+**What this means**
+
+- The model learned the articles it was trained on very well, including new questions about them in other words.
+- It did **not** get better on articles it never saw: the first four results are unchanged, and the first result is slightly worse. Without the held-out articles, the overall numbers would have hidden this.
+- The high validation score was misleading, because those questions came from the same articles and the same writer as the training questions.
+- Reading 256 tokens made the original model worse, so the gain comes from the training and not from the longer text.
+- **Refusing other questions got harder.** At its best threshold (0.41) the fine-tuned model accepts only 75.4% of law questions, against 94.7% for the original (0.43).
+
+**Decision:** the app keeps the original model by default. The fine-tuned one finds more, but it would refuse too many real questions. The next step is to train on questions from every article and to add out-of-scope questions to the training, then measure on a new test set.
+
+**To try it anyway:** set `EMBEDDING_MODEL=models/tax-law-minilm` and the `MIN_SCORE` printed by the evaluation in `.env`, then run `ingest.py` again. The model files are not in the repository; the scripts recreate them.
+
 ## Automated Tests
 
 ```bash
@@ -305,6 +359,7 @@ The AI layer is replaced with a lightweight mock during tests, so the full suite
 | `test_upload_rejects_large_file` | Files over 10 MB are rejected |
 | `test_upload_blocks_path_traversal` | Filenames like `../../evil.pdf` cannot write outside the upload folder |
 | `test_agent.py` | Tool use, multi-step answers, citations, invented numbers, refusals and the step limit, with a scripted model |
+| `test_finetune.py` | Separation of training and test questions, the training loss, and merged rankings |
 | `test_mcp.py` | The MCP tools, called through a real MCP client |
 | `test_tools.py` | Tax amounts (including PwC's published example), article splitting, FAISS storage and model settings |
 | `test_agent_errors_do_not_leak_details` | Provider errors return a generic 503 |

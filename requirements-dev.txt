@@ -3,6 +3,7 @@ python-multipart
 httpx
 pytest
 langgraph
+langchain-text-splitters
 mcp>=2,<3
 langchain-core
 faiss-cpu

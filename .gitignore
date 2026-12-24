@@ -1,6 +1,7 @@
 venv/
-chroma_db/
-faiss_db/
+chroma_db*/
+faiss_db*/
+models/
 law_index/
 evals/results/
 uploads/

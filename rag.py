@@ -1,14 +1,14 @@
 import logging
 import os
+import re
 
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_core.documents import Document
 from pydantic import BaseModel, Field
 from rank_bm25 import BM25Plus
 
 from llm import get_llm  # first: it loads .env, which the modules below read
-from articles import find_article, save_articles, split_sections
+from articles import find_article, save_articles
+from chunking import build_chunks, fuse
 from pdftext import read_pdf
 from textutil import search_words
 from vectorstore import make_store
@@ -19,11 +19,16 @@ logger = logging.getLogger(__name__)
 
 MIN_SCORE = float(os.getenv("MIN_SCORE", "0.35"))
 
+BASE_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or BASE_MODEL  # a name, or a folder made by finetune/train.py
+
 embeddings = HuggingFaceEmbeddings(
-    model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    model_name=EMBEDDING_MODEL,
     encode_kwargs={"normalize_embeddings": True},
 )
-db = make_store(embeddings)
+# vectors of two models cannot be mixed, so another model gets its own index: run ingest.py after changing it
+db = make_store(embeddings, "" if EMBEDDING_MODEL == BASE_MODEL else
+                "_" + re.sub(r"[^\w-]+", "_", os.path.basename(os.path.normpath(EMBEDDING_MODEL))))
 
 NO_ANSWER = "لا تتوفر معلومات عن هذا السؤال في المستندات."
 
@@ -69,19 +74,9 @@ def add_pdf(path):
     """Index a PDF. Uploading the same file again replaces its old chunks."""
     global _keywords
     pages = load_pdf(path)
-    was_ocr = {number: ocr for number, _, ocr in pages}
     texts = [(number, text) for number, text, _ in pages]
 
-    # chunks never mix two articles, and each one starts with its article number
-    splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100)
-    chunks = []
-    for s in split_sections(texts):
-        title = f"المادة {s['number']}\n" if s["number"] else ""
-        meta = {"source": path, "page": s["page"] - 1, "ocr": was_ocr[s["page"]]}
-        if s["number"]:
-            meta["article"] = s["number"]
-        chunks += [Document(page_content=title + t, metadata=meta) for t in splitter.split_text(s["text"])]
-
+    chunks = build_chunks(texts, path, {number for number, _, ocr in pages if ocr})
     db.delete_source(path)
     if chunks:
         db.add_documents(chunks)
@@ -131,17 +126,7 @@ def search(query, k=4):
     similar = _by_meaning(query, 12)
     if not similar:
         return []
-    groups = {}  # article (or chunk, if the document has no articles) -> best chunk, its score, rank points
-    for ranking in (similar, [(d, None) for d in _by_keywords(query, 12)]):
-        for rank, (d, score) in enumerate(ranking):
-            article = d.metadata.get("article")
-            key = (d.metadata["source"], article) if article else d.page_content
-            group = groups.setdefault(key, {"doc": d, "score": score, "points": []})
-            if group["score"] is None and score is not None:
-                group.update(doc=d, score=score)
-            group["points"].append(1 / (20 + rank))
-    # only the best 3 chunks count, so long articles do not win just by being long
-    best = sorted(groups.values(), key=lambda g: -sum(sorted(g["points"])[-3:]))[:k]
+    best = fuse([similar, [(d, None) for d in _by_keywords(query, 12)]], k)
     found = []
     for g in best:
         citation = _citation(g["doc"], g["score"])

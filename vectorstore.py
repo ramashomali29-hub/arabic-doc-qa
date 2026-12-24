@@ -89,10 +89,10 @@ class ChromaStore:
         return self.db.similarity_search_with_relevance_scores(query, k=k)
 
 
-def make_store(embeddings):
+def make_store(embeddings, suffix=""):
     name = os.getenv("VECTOR_DB", "chroma").strip().lower()
     if name == "chroma":
-        return ChromaStore(embeddings)
+        return ChromaStore(embeddings, "chroma_db" + suffix)
     if name == "faiss":
-        return FaissStore(embeddings)
+        return FaissStore(embeddings, "faiss_db" + suffix)
     raise ValueError("VECTOR_DB must be chroma or faiss")
